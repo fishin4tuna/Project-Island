@@ -7,6 +7,8 @@ export function buildOpenIslandWorld(worldGroup) {
     relics: [],
     palms: [],
     torches: [],
+    pedestals: [],
+    pirateSpawns: [],
     beacon: null,
     boat: null,
     lavaLight: null,
@@ -16,7 +18,7 @@ export function buildOpenIslandWorld(worldGroup) {
     groundY: 1.35
   };
 
-  // --- MAIN ISLAND TERRAIN (Expanded 34-unit radius) ---
+  // --- MAIN ISLAND TERRAIN (34-unit radius) ---
   const sandTex = createProceduralTexture('#edd59e', '#c69f59', 'noise', 18);
   const mainBeach = new THREE.Mesh(
     new THREE.CylinderGeometry(30.5, 35.5, 1.5, 72),
@@ -64,7 +66,6 @@ export function buildOpenIslandWorld(worldGroup) {
     const theta = Math.random() * Math.PI * 2;
     const gx = Math.cos(theta) * r;
     const gz = Math.sin(theta) * r;
-    // Skip volcano base footprint
     if (Math.hypot(gx, gz + 12) < 7.5) continue;
     dummy.position.set(gx, 1.38, gz);
     dummy.rotation.y = Math.random() * Math.PI;
@@ -74,30 +75,96 @@ export function buildOpenIslandWorld(worldGroup) {
   }
   worldGroup.add(instancedGrass);
 
-  // --- BIOME 1: HARBOR BASE CAMP, PIER & LIGHTHOUSE (South) ---
+  // --- BIOME 1: HARBOR TIKI VILLAGE, WATCHTOWER, PIER & LIGHTHOUSE (South) ---
   const woodTex = createProceduralTexture('#7c4d2b', '#4a2c16', 'wood', 4);
   const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
+  const thatchMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.92 });
 
-  // Harbor Outpost Cabin
-  const cabin = new THREE.Group();
-  const cabinWalls = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.5, 3.4), woodMat);
-  cabinWalls.position.y = 1.25;
-  cabinWalls.castShadow = true;
-  cabinWalls.receiveShadow = true;
-  const cabinRoof = new THREE.Mesh(
-    new THREE.ConeGeometry(3.3, 1.6, 4),
-    new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 })
-  );
-  cabinRoof.position.y = 3.2;
-  cabinRoof.rotation.y = Math.PI / 4;
-  cabinRoof.castShadow = true;
-  const porchLight = new THREE.PointLight(0xfbbf24, 6, 14);
-  porchLight.position.set(0, 2.2, 2.2);
-  cabin.add(cabinWalls, cabinRoof, porchLight);
-  cabin.position.set(-5.5, 1.38, 20.5);
-  worldGroup.add(cabin);
+  const buildHut = (hx, hz, rotY, roofHex = 0x991b1b) => {
+    const hut = new THREE.Group();
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(4.0, 2.4, 3.2), woodMat);
+    walls.position.y = 1.2;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(3.2, 1.65, 4),
+      new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.75 })
+    );
+    roof.position.y = 3.15;
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    const lantern = new THREE.PointLight(0xfbbf24, 5, 13);
+    lantern.position.set(0, 2.1, 2.0);
+    hut.add(walls, roof, lantern);
+    hut.position.set(hx, 1.38, hz);
+    hut.rotation.y = rotY;
+    worldGroup.add(hut);
+  };
 
-  // Wooden Pier extending into South Bay
+  buildHut(-6.2, 20.5, 0.25, 0x991b1b);
+  buildHut(6.5, 21.0, -0.35, 0xb45309);
+
+  // Wooden Harbor Watchtower
+  const watchtower = new THREE.Group();
+  const legCoords = new Array([-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]);
+  legCoords.forEach(pair => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5.4, 8), woodMat);
+    leg.position.set(pair.at(0), 2.7, pair.at(1));
+    leg.castShadow = true;
+    watchtower.add(leg);
+  });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 2.6), woodMat);
+  deck.position.y = 5.3; deck.castShadow = true;
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1.3, 4), thatchMat);
+  canopy.position.y = 7.4; canopy.rotation.y = Math.PI / 4;
+  watchtower.add(deck, canopy);
+  watchtower.position.set(11.5, 1.38, 18.5);
+  worldGroup.add(watchtower);
+
+  // Golden Relic Monument Plaza (Lights up as relics are recovered!)
+  const stoneTex = createProceduralTexture('#94a3b8', '#475569', 'stone', 10);
+  const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.06, roughness: 0.86 });
+  const plazaBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 0.25, 24), stoneMat);
+  plazaBase.position.set(0, 1.45, 15.5);
+  plazaBase.receiveShadow = true;
+  worldGroup.add(plazaBase);
+
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.95, 12), stoneMat);
+    ped.position.set(Math.cos(angle) * 2.6, 1.95, 15.5 + Math.sin(angle) * 2.6);
+    ped.castShadow = true;
+    const orb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.32, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x334155, emissive: 0xf59e0b, emissiveIntensity: 0.0, metalness: 0.9, roughness: 0.15
+      })
+    );
+    orb.position.set(ped.position.x, 2.75, ped.position.z);
+    worldGroup.add(ped, orb);
+    data.pedestals.push(orb);
+  }
+
+  // Flickering Tiki Torches along Harbor Path
+  const addTorch = (tx, tz) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.8, 6), woodMat);
+    pole.position.set(tx, 2.25, tz);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.16, 0.38, 6),
+      new THREE.MeshStandardMaterial({ color: 0xff9e00, emissive: 0xff5400, emissiveIntensity: 2.8 })
+    );
+    flame.position.set(tx, 3.3, tz);
+    const tLight = new THREE.PointLight(0xff7b00, 3.5, 9);
+    tLight.position.set(tx, 3.4, tz);
+    worldGroup.add(pole, flame, tLight);
+    data.torches.push({ flame, light: tLight, phase: tx + tz });
+  };
+  addTorch(-2.4, 24.5);
+  addTorch(2.4, 24.5);
+  addTorch(-3.2, 19.5);
+  addTorch(3.2, 19.5);
+
+  // Wooden Pier & Speedboat
   const pier = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.24, 9.5), woodMat);
   pier.position.set(0, 1.15, 31.5);
   pier.castShadow = true;
@@ -115,7 +182,6 @@ export function buildOpenIslandWorld(worldGroup) {
     });
   });
 
-  // Drivable Twin-Hull Speedboat moored at Pier
   const boat = new THREE.Group();
   const hull = new THREE.Mesh(
     new THREE.BoxGeometry(1.9, 0.75, 4.4),
@@ -152,7 +218,7 @@ export function buildOpenIslandWorld(worldGroup) {
   worldGroup.add(boat);
   data.boat = boat;
 
-  // Tall Coastal Lighthouse (Southwest headland)
+  // Coastal Lighthouse (Southwest headland)
   const lighthouse = new THREE.Group();
   const towerMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
   const redBandMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
@@ -181,67 +247,5 @@ export function buildOpenIslandWorld(worldGroup) {
   worldGroup.add(lighthouse);
   data.beacon = beaconPivot;
 
-  // --- BIOME 2: VOLCANIC CALDERA PEAK (North) ---
-  const basaltMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.94, flatShading: true });
-  const volcano = new THREE.Group();
-  const cone1 = new THREE.Mesh(new THREE.ConeGeometry(9.5, 9.2, 14, 1, true), basaltMat);
-  cone1.position.y = 4.6;
-  cone1.castShadow = true;
-  cone1.receiveShadow = true;
-  const craterRim = new THREE.Mesh(
-    new THREE.TorusGeometry(2.6, 0.85, 8, 14),
-    basaltMat
-  );
-  craterRim.rotation.x = Math.PI / 2;
-  craterRim.position.y = 8.8;
-  const lavaPool = new THREE.Mesh(
-    new THREE.CircleGeometry(2.4, 16),
-    new THREE.MeshStandardMaterial({ color: 0xff5400, emissive: 0xff4500, emissiveIntensity: 3.2 })
-  );
-  lavaPool.rotation.x = -Math.PI / 2;
-  lavaPool.position.y = 8.6;
-  const lavaLight = new THREE.PointLight(0xff5400, 18, 32);
-  lavaLight.position.set(0, 10.5, 0);
-  volcano.add(cone1, craterRim, lavaPool, lavaLight);
-  volcano.position.set(0, 1.3, -13.5);
-  worldGroup.add(volcano);
-  data.lavaLight = lavaLight;
-
-  // --- BIOME 3: ANCIENT JUNGLE TEMPLE RUINS (West) ---
-  const stoneTex = createProceduralTexture('#94a3b8', '#475569', 'stone', 10);
-  const ruinMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.06, roughness: 0.86 });
-  const temple = new THREE.Group();
-
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.1, 8.5), ruinMat);
-  step1.position.y = 0.55; step1.castShadow = true; step1.receiveShadow = true;
-  const step2 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.1, 6.2), ruinMat);
-  step2.position.y = 1.65; step2.castShadow = true; step2.receiveShadow = true;
-  const step3 = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.1, 4.0), ruinMat);
-  step3.position.y = 2.75; step3.castShadow = true;
-
-  // Stone Archway & Glowing Torches
-  const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.2, 0.8), ruinMat);
-  pillarL.position.set(-1.5, 4.8, 0); pillarL.castShadow = true;
-  const pillarR = pillarL.clone();
-  pillarR.position.x = 1.5;
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.7, 1.1), ruinMat);
-  lintel.position.set(0, 6.6, 0); lintel.castShadow = true;
-
-  temple.add(step1, step2, step3, pillarL, pillarR, lintel);
-  temple.position.set(-16.5, 1.35, -3.5);
-  worldGroup.add(temple);
-
-  // --- COASTAL BOULDERS & PALM GROVES ---
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92, flatShading: true });
-  const addRock = (rx, rz, rs) => {
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 1), rockMat);
-    rock.position.set(rx, 0.95, rz);
-    rock.rotation.set(rx, rz, 0.4);
-    rock.scale.y = 0.65;
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    worldGroup.add(rock);
-  };
-  addRock(24.5, 11.2, 1.9);
-  addRock(-25.2, -9.0, 2.1);
-  addRock(15.2, -24.8, 1.8);
+  // --- SUNKEN PIRATE GALLEON SHIPWRECK (Shipwreck Cove - East Lagoon) ---
+  const wreck = new THREE.Group();
