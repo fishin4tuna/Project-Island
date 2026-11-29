@@ -3,13 +3,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { createAtmosphereSky, createOceanShader } from './shaders.js';
-import { buildTunaCove, buildParisScene } from './worldBuilder.js';
+import { buildOpenIslandWorld } from './worldBuilder.js';
 import { createExplorer, createShark, EffectsManager, sfx } from './entities.js';
 
+// --- RENDERER & POST-PROCESSING ---
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0085);
+scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0068);
 
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 300);
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 350);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -27,22 +28,24 @@ const bloomPass = new UnrealBloomPass(
 );
 composer.addPass(bloomPass);
 
+// --- ATMOSPHERE, OCEAN & LIGHTING ---
 const sky = createAtmosphereSky();
 scene.add(sky.mesh);
 
 const ocean = createOceanShader();
+ocean.uniforms.uIslandRadius.value = 34.0;
 scene.add(ocean.mesh);
 
-const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0xd4a373, 0.8);
+const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0xd4a373, 0.82);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.9);
-sunLight.position.set(28, 38, 22);
+const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.95);
+sunLight.position.set(35, 48, 28);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 5;
-sunLight.shadow.camera.far = 105;
-const d = 28;
+sunLight.shadow.camera.far = 140;
+const d = 44;
 sunLight.shadow.camera.left = -d;
 sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
@@ -50,40 +53,46 @@ sunLight.shadow.camera.bottom = -d;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
+// --- WORLD & ENTITIES ---
 const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
+const worldData = buildOpenIslandWorld(worldGroup);
+
 const explorer = createExplorer();
+explorer.mesh.position.set(0, worldData.groundY, 22.0);
 scene.add(explorer.mesh);
 
 const shark = createShark();
 scene.add(shark.mesh);
 
 const fx = new EffectsManager(scene);
+const wakeParticles = [];
 
+// --- GAME STATE ---
 const state = {
-  location: 'island',
-  worldData: null,
+  inBoat: false,
   hp: 100,
   maxHp: 100,
   stamina: 100,
   cash: 0,
   relicsFound: 0,
-  parisUnlocked: false,
   hasPulseRifle: false,
+  hasTurboBoat: false,
   hasKevlar: false,
   timeIndex: 0,
   qualityIndex: 0,
   shake: 0,
   sharkRepelTimer: 0,
   walkCycle: 0,
-  moveTarget: new THREE.Vector3(0, 1.35, 0)
+  moveTarget: new THREE.Vector3(0, worldData.groundY, 22.0),
+  boatTarget: null
 };
 
 const camState = {
   yaw: 0,
   pitch: 0.78,
-  distance: 17.5,
+  distance: 19.5,
   isDragging: false,
   dragMoved: false,
   lastX: 0,
@@ -98,55 +107,86 @@ function setObjective(text) {
 function updateHUD() {
   document.getElementById('hp-fill').style.width = `${(state.hp / state.maxHp) * 100}%`;
   document.getElementById('stam-fill').style.width = `${state.stamina}%`;
-  document.getElementById('relic-counter').textContent = `💎 ${state.relicsFound} / 3`;
+  document.getElementById('relic-counter').textContent = `💎 ${state.relicsFound} / 6`;
   document.getElementById('cash-counter').textContent = `🪙 $${state.cash}`;
 }
 
-function loadLocation(loc) {
-  state.location = loc;
-  fx.clear();
-  while (worldGroup.children.length > 0) {
-    worldGroup.remove(worldGroup.children.at(0));
-  }
-
-  state.relicsFound = 0;
-  if (loc === 'island') {
-    state.worldData = buildTunaCove(worldGroup);
-    ocean.uniforms.uRiverMode.value = 0.0;
-    shark.mesh.visible = true;
-    document.getElementById('location-label').textContent = 'LEG 01 // TUNA COVE';
-    setObjective('Explore Tuna Cove • Tap targets to fire • Collect 3 Relics to unlock Paris');
-  } else {
-    state.worldData = buildParisScene(worldGroup);
-    ocean.uniforms.uRiverMode.value = 1.0;
-    shark.mesh.visible = false;
-    document.getElementById('location-label').textContent = 'LEG 02 // PARIS, FRANCE';
-    setObjective('Champ de Mars • Clear security canisters & recover 3 Parisian Clues!');
-  }
-
-  const gy = state.worldData.groundY;
-  explorer.mesh.position.set(0, gy, 3.0);
-  state.moveTarget.set(0, gy, 3.0);
-  updateHUD();
+function isWalkableLand(x, z) {
+  const onMain = Math.hypot(x, z) <= worldData.mainIslandRadius;
+  const onPier = Math.abs(x) <= 1.8 && z >= 26.5 && z <= 36.2;
+  const onSandbar = Math.hypot(x - worldData.sandbarPos.x, z - worldData.sandbarPos.z) <= worldData.sandbarRadius;
+  return onMain || onPier || onSandbar;
 }
 
-loadLocation('island');
+function boardOrDisembarkBoat() {
+  sfx.unlock();
+  const boat = worldData.boat;
 
+  if (!state.inBoat) {
+    // Board speedboat if nearby OR quick-board from Harbor Pier
+    const distToBoat = explorer.mesh.position.distanceTo(boat.position);
+    if (distToBoat > 14.0 && Math.hypot(explorer.mesh.position.x, explorer.mesh.position.z - 28) > 12.0) {
+      setObjective('🚤 Walk closer to the shoreline or pier to board your speedboat!');
+      return;
+    }
+    state.inBoat = true;
+    state.boatTarget = null;
+    explorer.mesh.position.set(boat.position.x, boat.position.y + 0.35, boat.position.z);
+    document.getElementById('mode-label').textContent = 'Piloting';
+    document.getElementById('boat-label').textContent = 'Disembark';
+    document.getElementById('location-label').textContent = 'OPEN LAGOON // SPEEDBOAT';
+    setObjective('🚤 Piloting Speedboat! Tap anywhere on the ocean to steer toward the East Sandbar!');
+  } else {
+    // Disembark onto nearest beach/sandbar if close to shore
+    const angles = 16;
+    let landingPoint = null;
+    for (let r = 2.5; r <= 7.5; r += 1.25) {
+      for (let i = 0; i < angles; i++) {
+        const a = (i / angles) * Math.PI * 2;
+        const tx = boat.position.x + Math.cos(a) * r;
+        const tz = boat.position.z + Math.sin(a) * r;
+        if (isWalkableLand(tx, tz)) {
+          landingPoint = new THREE.Vector3(tx, worldData.groundY, tz);
+          break;
+        }
+      }
+      if (landingPoint) break;
+    }
+
+    if (!landingPoint) {
+      setObjective('🌊 Steer closer to a sandy beach, pier, or the East Sandbar to disembark!');
+      return;
+    }
+
+    state.inBoat = false;
+    state.boatTarget = null;
+    explorer.mesh.position.copy(landingPoint);
+    state.moveTarget.copy(landingPoint);
+    document.getElementById('mode-label').textContent = 'On Foot';
+    document.getElementById('boat-label').textContent = 'Board Boat';
+    document.getElementById('location-label').textContent = 'EXPLORING // TUNA ISLAND';
+    setObjective('🧭 Disembarked on shore! Tap land to explore or tap targets to fire.');
+  }
+}
+
+document.getElementById('nav-boat').addEventListener('click', boardOrDisembarkBoat);
+
+// --- TIME OF DAY & GRAPHICS QUALITY CONTROLS ---
 const timePresets = new Array(
   {
     icon: '☀️',
     top: 0x145da0, horizon: 0xbae6fd, fog: 0x7dd3fc,
-    sunCol: 0xfffbeb, sunInt: 1.9, sunPos: new Array(28, 38, 22), hemiInt: 0.8
+    sunCol: 0xfffbeb, sunInt: 1.95, sunPos: new Array(35, 48, 28), hemiInt: 0.82
   },
   {
     icon: '🌅',
     top: 0x3b1d5e, horizon: 0xfb923c, fog: 0xfdba74,
-    sunCol: 0xffedd5, sunInt: 1.65, sunPos: new Array(-32, 16, 24), hemiInt: 0.65
+    sunCol: 0xffedd5, sunInt: 1.65, sunPos: new Array(-42, 18, 30), hemiInt: 0.65
   },
   {
     icon: '🌙',
     top: 0x020617, horizon: 0x0f172a, fog: 0x091326,
-    sunCol: 0x93c5fd, sunInt: 0.55, sunPos: new Array(-20, 32, -20), hemiInt: 0.35
+    sunCol: 0x93c5fd, sunInt: 0.55, sunPos: new Array(-28, 38, -28), hemiInt: 0.35
   }
 );
 
@@ -188,6 +228,7 @@ document.getElementById('btn-quality').addEventListener('click', () => {
   }
 });
 
+// --- ARMORY & UPGRADE SHOP ---
 const armoryModal = document.getElementById('armory-modal');
 document.getElementById('nav-gear').addEventListener('click', () => {
   sfx.unlock();
@@ -195,17 +236,6 @@ document.getElementById('nav-gear').addEventListener('click', () => {
 });
 document.getElementById('close-armory').addEventListener('click', () => {
   armoryModal.classList.add('hidden');
-});
-
-document.getElementById('nav-travel').addEventListener('click', () => {
-  sfx.unlock();
-  if (!state.parisUnlocked) {
-    setObjective('Collect all 3 Golden Relics on Tuna Cove to unlock Paris!');
-    return;
-  }
-  loadLocation(state.location === 'island' ? 'paris' : 'island');
-  document.getElementById('travel-label').textContent =
-    state.location === 'island' ? 'Fly to Paris' : 'Tuna Cove HQ';
 });
 
 document.getElementById('buy-rifle').addEventListener('click', () => {
@@ -221,6 +251,19 @@ document.getElementById('buy-rifle').addEventListener('click', () => {
     setObjective('Heavy Pulse Rifle equipped! Blast radius & velocity upgraded.');
   } else {
     setObjective('Need $150! Detonate barrels & collect relics to earn cash.');
+  }
+});
+
+document.getElementById('buy-turbo').addEventListener('click', () => {
+  if (state.hasTurboBoat) return;
+  if (state.cash >= 120) {
+    state.cash -= 120;
+    state.hasTurboBoat = true;
+    document.getElementById('buy-turbo').textContent = 'EQUIPPED';
+    updateHUD();
+    setObjective('🚤 Twin-Turbo Boat Engine installed! Top speed doubled.');
+  } else {
+    setObjective('Need $120 for Twin-Turbo Boat Engine.');
   }
 });
 
@@ -244,55 +287,3 @@ document.getElementById('buy-med').addEventListener('click', () => {
     state.cash -= 50;
     state.hp = state.maxHp;
     updateHUD();
-    setObjective('Medkit used — Health restored to 100%!');
-  }
-});
-
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-
-function handleTapAction(clientX, clientY) {
-  sfx.unlock();
-  pointer.x = (clientX / window.innerWidth) * 2 - 1;
-  pointer.y = -(clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-
-  const wd = state.worldData;
-  const muzzlePos = new THREE.Vector3(
-    explorer.mesh.position.x,
-    explorer.mesh.position.y + 1.15,
-    explorer.mesh.position.z
-  );
-
-  const hitBarrels = raycaster.intersectObjects(wd.barrels, true);
-  if (hitBarrels.length > 0) {
-    let target = hitBarrels.at(0).object;
-    while (target.parent && !wd.barrels.includes(target)) target = target.parent;
-    explorer.mesh.lookAt(target.position.x, explorer.mesh.position.y, target.position.z);
-    fx.spawnTracer(muzzlePos, target.position, state.hasPulseRifle);
-    fx.spawnExplosion(target.position, wd.groundY, state.hasPulseRifle);
-    worldGroup.remove(target);
-    wd.barrels.splice(wd.barrels.indexOf(target), 1);
-    state.shake = state.hasPulseRifle ? 1.1 : 0.8;
-    state.cash += 50;
-    updateHUD();
-    setObjective('💥 Target neutralized! +$50 bounty awarded.');
-    return;
-  }
-
-  if (state.location === 'island') {
-    const hitShark = raycaster.intersectObject(shark.mesh, true);
-    if (hitShark.length > 0) {
-      explorer.mesh.lookAt(shark.mesh.position.x, explorer.mesh.position.y, shark.mesh.position.z);
-      fx.spawnTracer(muzzlePos, shark.mesh.position, state.hasPulseRifle);
-      state.sharkRepelTimer = 4.5;
-      state.cash += 25;
-      updateHUD();
-      setObjective('🔫 Direct hit! Great White repelled into deep water (+$25).');
-      return;
-    }
-  }
-
-  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -wd.groundY);
-  const hitPoint = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
