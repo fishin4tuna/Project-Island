@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>GLOBAL CHASE // Flagship 3D Adventure</title>
+  <title>PROJECT ISLAND // Open-World 3D Adventure</title>
   <link rel="stylesheet" href="css/styles.css" />
   <script type="importmap">
     {
@@ -20,7 +20,7 @@
   <!-- Top Telemetry Bar -->
   <header id="top-hud">
     <div class="hud-card player-card">
-      <div class="location-tag" id="location-label">LEG 01 // TUNA COVE</div>
+      <div class="location-tag" id="location-label">HARBOR CAMP // TUNA ISLAND</div>
       <div class="stat-row">
         <span class="stat-label">HP</span>
         <div class="bar-track"><div id="hp-fill" class="bar-fill hp"></div></div>
@@ -32,7 +32,7 @@
     </div>
 
     <div class="hud-card right-cluster">
-      <div class="counter-pill" id="relic-counter">💎 0 / 3</div>
+      <div class="counter-pill" id="relic-counter">💎 0 / 6</div>
       <div class="counter-pill gold" id="cash-counter">🪙 $0</div>
       <button id="btn-time" class="icon-btn" title="Cycle Time of Day">☀️</button>
       <button id="btn-quality" class="icon-btn" title="Graphics Quality">ULTRA</button>
@@ -47,54 +47,61 @@
   <!-- Dynamic Objective Toast -->
   <div id="objective-banner">
     <span class="pulse-dot"></span>
-    <span id="objective-text">Explore Tuna Cove • Tap targets to fire • Collect 3 Relics to unlock Paris</span>
+    <span id="objective-text">Explore Tuna Island • Board the speedboat at the pier to reach offshore reefs!</span>
   </div>
 
-  <!-- Bottom Action & World Travel Dock -->
+  <!-- Bottom Action & Vehicle Dock -->
   <nav id="bottom-dock">
-    <button class="dock-btn active" data-tab="explore" id="nav-explore">
+    <button class="dock-btn active" id="nav-explore">
       <span class="dock-icon">🧭</span>
-      <span>Explore</span>
+      <span id="mode-label">On Foot</span>
     </button>
-    <button class="dock-btn" data-tab="weapon" id="nav-weapon">
+    <button class="dock-btn" id="nav-weapon">
       <span class="dock-icon">🔫</span>
       <span id="weapon-label">Carbine</span>
     </button>
-    <button class="dock-btn locked" data-tab="travel" id="nav-travel">
-      <span class="dock-icon">✈️</span>
-      <span id="travel-label">Paris (Locked)</span>
+    <button class="dock-btn unlocked" id="nav-boat">
+      <span class="dock-icon">🚤</span>
+      <span id="boat-label">Board Boat</span>
     </button>
-    <button class="dock-btn" data-tab="gear" id="nav-gear">
+    <button class="dock-btn" id="nav-gear">
       <span class="dock-icon">🎒</span>
       <span>Armory</span>
     </button>
   </nav>
 
-  <!-- Armory / Upgrade Drawer -->
+  <!-- Armory / Island Upgrade Drawer -->
   <section id="armory-modal" class="modal hidden">
     <div class="modal-sheet">
       <div class="modal-header">
-        <h2>Field Armory & Upgrades</h2>
+        <h2>Island Outpost & Armory</h2>
         <button id="close-armory" class="close-btn">✕</button>
       </div>
       <div class="upgrade-list">
         <div class="upgrade-item">
           <div>
             <h3>Heavy Pulse Rifle</h3>
-            <p>High-velocity explosive rounds + wider blast radius</p>
+            <p>High-velocity plasma rounds + massive blast radius</p>
           </div>
           <button id="buy-rifle" class="action-btn">$150</button>
         </div>
         <div class="upgrade-item">
           <div>
+            <h3>Twin-Turbo Boat Engine</h3>
+            <p>Doubles speedboat top speed across open ocean</p>
+          </div>
+          <button id="buy-turbo" class="action-btn">$120</button>
+        </div>
+        <div class="upgrade-item">
+          <div>
             <h3>Kevlar Tactical Vest</h3>
-            <p>Increases max armor & halves shark bite damage</p>
+            <p>Increases max HP to 150 & halves shark bite damage</p>
           </div>
           <button id="buy-armor" class="action-btn">$100</button>
         </div>
         <div class="upgrade-item">
           <div>
-            <h3>Medkit Resupply</h3>
+            <h3>Field Medkit</h3>
             <p>Instantly restores 100% health</p>
           </div>
           <button id="buy-med" class="action-btn">$50</button>
