@@ -3,42 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Project Island — Next-Gen Engine</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-    body { overflow: hidden; background: #04121e; font-family: system-ui, -apple-system, sans-serif; touch-action: none; }
-    #hud {
-      position: fixed; top: 14px; left: 14px; right: 14px;
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      pointer-events: none; z-index: 10; color: #fff;
-    }
-    .badge {
-      background: rgba(8, 20, 34, 0.72); border: 1px solid rgba(255, 255, 255, 0.22);
-      padding: 8px 13px; border-radius: 14px; font-weight: 800; font-size: 13px;
-      letter-spacing: 0.4px; backdrop-filter: blur(10px);
-      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
-    }
-    #hp-bar {
-      width: 90px; height: 8px; background: rgba(255,255,255,0.2);
-      border-radius: 4px; overflow: hidden; margin-top: 4px;
-    }
-    #hp-fill {
-      width: 100%; height: 100%; background: linear-gradient(90deg, #ff4d6d, #ffbe0b);
-      transition: width 0.2s ease;
-    }
-    #msg {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-      background: rgba(8, 20, 34, 0.85); color: #ffd166;
-      border: 1px solid rgba(255, 209, 102, 0.5);
-      padding: 11px 18px; border-radius: 22px; font-weight: 700; font-size: 13px;
-      pointer-events: none; z-index: 10; text-align: center; width: 90%; max-width: 420px;
-      backdrop-filter: blur(10px); box-shadow: 0 6px 24px rgba(0,0,0,0.5);
-    }
-    #flash-overlay {
-      position: fixed; inset: 0; background: rgba(220, 20, 40, 0);
-      pointer-events: none; z-index: 9; transition: background 0.15s ease;
-    }
-  </style>
+  <title>GLOBAL CHASE // Flagship 3D Adventure</title>
+  <link rel="stylesheet" href="css/styles.css" />
   <script type="importmap">
     {
       "imports": {
@@ -49,205 +15,94 @@
   </script>
 </head>
 <body>
-  <div id="flash-overlay"></div>
-  <div id="hud">
-    <div class="badge">
-      🏝️ TUNA COVE
-      <div id="hp-bar"><div id="hp-fill"></div></div>
+  <div id="damage-vignette"></div>
+
+  <!-- Top Telemetry Bar -->
+  <header id="top-hud">
+    <div class="hud-card player-card">
+      <div class="location-tag" id="location-label">LEG 01 // TUNA COVE</div>
+      <div class="stat-row">
+        <span class="stat-label">HP</span>
+        <div class="bar-track"><div id="hp-fill" class="bar-fill hp"></div></div>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">STAMINA</span>
+        <div class="bar-track"><div id="stam-fill" class="bar-fill stam"></div></div>
+      </div>
     </div>
-    <div class="badge" id="score">💎 0 / 3</div>
+
+    <div class="hud-card right-cluster">
+      <div class="counter-pill" id="relic-counter">💎 0 / 3</div>
+      <div class="counter-pill gold" id="cash-counter">🪙 $0</div>
+      <button id="btn-time" class="icon-btn" title="Cycle Time of Day">☀️</button>
+      <button id="btn-quality" class="icon-btn" title="Graphics Quality">ULTRA</button>
+    </div>
+  </header>
+
+  <!-- Live Radar Minimap -->
+  <div id="radar-wrap">
+    <canvas id="radar" width="120" height="120"></canvas>
   </div>
-  <div id="msg">Tap terrain to run • Tap barrels or sharks to fire • Watch the surf!</div>
 
-  <script type="module">
-    import * as THREE from 'three';
-    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+  <!-- Dynamic Objective Toast -->
+  <div id="objective-banner">
+    <span class="pulse-dot"></span>
+    <span id="objective-text">Explore Tuna Cove • Tap targets to fire • Collect 3 Relics to unlock Paris</span>
+  </div>
 
-    // --- PROCEDURAL WEB AUDIO SYNTHESIZER ---
-    let audioCtx = null;
-    function initAudio() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-    }
+  <!-- Bottom Action & World Travel Dock -->
+  <nav id="bottom-dock">
+    <button class="dock-btn active" data-tab="explore" id="nav-explore">
+      <span class="dock-icon">🧭</span>
+      <span>Explore</span>
+    </button>
+    <button class="dock-btn" data-tab="weapon" id="nav-weapon">
+      <span class="dock-icon">🔫</span>
+      <span id="weapon-label">Carbine</span>
+    </button>
+    <button class="dock-btn locked" data-tab="travel" id="nav-travel">
+      <span class="dock-icon">✈️</span>
+      <span id="travel-label">Paris (Locked)</span>
+    </button>
+    <button class="dock-btn" data-tab="gear" id="nav-gear">
+      <span class="dock-icon">🎒</span>
+      <span>Armory</span>
+    </button>
+  </nav>
 
-    function playGunshot() {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(320, now);
-      osc.frequency.exponentialRampToValueAtTime(45, now + 0.14);
-      gain.gain.setValueAtTime(0.45, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      osc.connect(gain); gain.connect(audioCtx.destination);
-      osc.start(now); osc.stop(now + 0.15);
-    }
+  <!-- Armory / Upgrade Drawer -->
+  <section id="armory-modal" class="modal hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Field Armory & Upgrades</h2>
+        <button id="close-armory" class="close-btn">✕</button>
+      </div>
+      <div class="upgrade-list">
+        <div class="upgrade-item">
+          <div>
+            <h3>Heavy Pulse Rifle</h3>
+            <p>High-velocity explosive rounds + wider blast radius</p>
+          </div>
+          <button id="buy-rifle" class="action-btn">$150</button>
+        </div>
+        <div class="upgrade-item">
+          <div>
+            <h3>Kevlar Tactical Vest</h3>
+            <p>Increases max armor & halves shark bite damage</p>
+          </div>
+          <button id="buy-armor" class="action-btn">$100</button>
+        </div>
+        <div class="upgrade-item">
+          <div>
+            <h3>Medkit Resupply</h3>
+            <p>Instantly restores 100% health</p>
+          </div>
+          <button id="buy-med" class="action-btn">$50</button>
+        </div>
+      </div>
+    </div>
+  </section>
 
-    function playExplosion() {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      const bufferSize = audioCtx.sampleRate * 0.9;
-      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.25));
-      const noise = audioCtx.createBufferSource();
-      noise.buffer = buffer;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(650, now);
-      filter.frequency.exponentialRampToValueAtTime(60, now + 0.85);
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.9, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.9);
-
-      noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
-      noise.start(now);
-    }
-
-    function playChime() {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      [587.33, 880, 1174.66].forEach((freq, idx) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.07);
-        gain.gain.setValueAtTime(0.22, now + idx * 0.07);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.45);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(now + idx * 0.07); osc.stop(now + idx * 0.07 + 0.45);
-      });
-    }
-
-    // --- PROCEDURAL PBR TEXTURES ---
-    function createNoiseTexture(baseHex, speckHex, repeat = 8) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256; canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = baseHex;
-      ctx.fillRect(0, 0, 256, 256);
-      ctx.fillStyle = speckHex;
-      for (let i = 0; i < 4500; i++) {
-        ctx.globalAlpha = Math.random() * 0.25;
-        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-      }
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(repeat, repeat);
-      return tex;
-    }
-
-    // --- SCENE, RENDERER & POST-PROCESSING ---
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x74c6e8, 0.009);
-
-    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 250);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
-    document.body.appendChild(renderer.domElement);
-
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.55, 0.4, 0.85
-    );
-    composer.addPass(bloomPass);
-
-    // --- GOLDEN HOUR SKY & LIGHTING ---
-    const skyGeo = new THREE.SphereGeometry(180, 32, 16);
-    const skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      uniforms: {
-        topColor: { value: new THREE.Color(0x1b6ca8) },
-        bottomColor: { value: new THREE.Color(0xffe5b4) }
-      },
-      vertexShader: `
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 topColor;
-        uniform vec3 bottomColor;
-        varying vec3 vWorldPos;
-        void main() {
-          float h = normalize(vWorldPos).y;
-          gl_FragColor = vec4(mix(bottomColor, topColor, max(pow(max(h, 0.0), 0.55), 0.0)), 1.0);
-        }
-      `
-    });
-    scene.add(new THREE.Mesh(skyGeo, skyMat));
-
-    scene.add(new THREE.HemisphereLight(0x9be7ff, 0xd4a373, 0.75));
-    const sun = new THREE.DirectionalLight(0xfff1d0, 1.85);
-    sun.position.set(28, 36, 22);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 5;
-    sun.shadow.camera.far = 95;
-    const d = 26;
-    sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
-    sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
-    sun.shadow.bias = -0.0005;
-    scene.add(sun);
-
-    const dynamicFlash = new THREE.PointLight(0xff8800, 0, 28);
-    scene.add(dynamicFlash);
-
-    // --- CUSTOM GLSL ANIMATED OCEAN WITH SHORELINE FOAM ---
-    const waterUniforms = { uTime: { value: 0 } };
-    const oceanMat = new THREE.ShaderMaterial({
-      uniforms: waterUniforms,
-      transparent: true,
-      vertexShader: `
-        uniform float uTime;
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          float wave = sin(wp.x * 0.45 + uTime * 2.2) * 0.14 + cos(wp.z * 0.4 + uTime * 1.8) * 0.14;
-          wp.y += wave;
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        varying vec3 vWorldPos;
-        void main() {
-          float dist = length(vWorldPos.xz);
-          float shallow = 1.0 - smoothstep(14.5, 25.0, dist);
-          vec3 deepCol = vec3(0.02, 0.24, 0.42);
-          vec3 shallowCol = vec3(0.06, 0.68, 0.76);
-          vec3 col = mix(deepCol, shallowCol, shallow);
-
-          // Animated shoreline foam ring
-          float foamWave = sin(dist * 2.8 - uTime * 3.5) * 0.5 + 0.5;
-          float foamMask = smoothstep(18.8, 16.2, dist) * smoothstep(14.8, 16.4, dist);
-          col = mix(col, vec3(0.95, 0.99, 1.0), foamMask * foamWave * 0.85);
-
-          // Sun specular shimmer
-          float shimmer = pow(max(sin(vWorldPos.x * 1.7 + uTime * 3.0) * cos(vWorldPos.z * 1.7 - uTime * 2.4), 0.0), 8.0);
-          col += vec3(0.35, 0.45, 0.5) * shimmer;
-
-          gl_FragColor = vec4(col, 0.92);
-        }
-      `
-    });
-    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(260, 260, 128, 128), oceanMat);
-    ocean.rotation.x = -Math.PI / 2;
-    scene.add(ocean);
-
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
