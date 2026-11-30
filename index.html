@@ -8,8 +8,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com",
-        "three/addons/": "https://unpkg.com"
+        "three": "https://jsdelivr.net",
+        "three/addons/": "https://jsdelivr.net"
       }
     }
   </script>
@@ -17,7 +17,6 @@
 <body>
   <div id="damage-vignette"></div>
 
-  <!-- Top Telemetry Bar -->
   <header id="top-hud">
     <div class="hud-card player-card">
       <div class="location-tag" id="location-label">HARBOR CAMP // TUNA ISLAND</div>
@@ -39,18 +38,15 @@
     </div>
   </header>
 
-  <!-- Live Radar Minimap -->
   <div id="radar-wrap">
     <canvas id="radar" width="120" height="120"></canvas>
   </div>
 
-  <!-- Dynamic Objective Toast -->
   <div id="objective-banner">
     <span class="pulse-dot"></span>
     <span id="objective-text">Explore Tuna Island • Board the speedboat at the pier to reach offshore reefs!</span>
   </div>
 
-  <!-- Bottom Action & Vehicle Dock -->
   <nav id="bottom-dock">
     <button class="dock-btn active" id="nav-explore">
       <span class="dock-icon">🧭</span>
@@ -70,7 +66,6 @@
     </button>
   </nav>
 
-  <!-- Armory / Island Upgrade Drawer -->
   <section id="armory-modal" class="modal hidden">
     <div class="modal-sheet">
       <div class="modal-header">
