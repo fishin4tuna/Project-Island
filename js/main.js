@@ -6,7 +6,6 @@ import { createAtmosphereSky, createOceanShader } from './shaders.js';
 import { buildOpenIslandWorld } from './worldBuilder.js';
 import { createExplorer, createShark, EffectsManager, sfx } from './entities.js';
 
-// --- RENDERER & POST-PROCESSING ---
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0068);
 
@@ -28,7 +27,6 @@ const bloomPass = new UnrealBloomPass(
 );
 composer.addPass(bloomPass);
 
-// --- ATMOSPHERE, OCEAN & LIGHTING ---
 const sky = createAtmosphereSky();
 scene.add(sky.mesh);
 
@@ -53,7 +51,6 @@ sunLight.shadow.camera.bottom = -d;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
-// --- WORLD & ENTITIES ---
 const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
@@ -63,13 +60,70 @@ const explorer = createExplorer();
 explorer.mesh.position.set(0, worldData.groundY, 22.0);
 scene.add(explorer.mesh);
 
+function buildPirateSentry(homePos) {
+  const root = new THREE.Group();
+  const vestMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.5 });
+  const sashMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99b66, roughness: 0.55 });
+  const gunMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.85, roughness: 0.25 });
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.82, 0.38), vestMat);
+  torso.position.y = 1.06;
+  torso.castShadow = true;
+
+  const sash = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.4), sashMat);
+  sash.position.y = 0.72;
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), skinMat);
+  head.position.y = 1.7;
+
+  const bandana = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.14, 16), sashMat);
+  bandana.position.y = 1.84;
+
+  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.68, 0.24), pantsMat);
+  leftLeg.position.set(-0.17, 0.34, 0);
+  const rightLeg = leftLeg.clone();
+  rightLeg.position.x = 0.17;
+
+  const musket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 1.25), gunMat);
+  musket.position.set(0.38, 1.12, 0.38);
+
+  const laserGeo = new THREE.CylinderGeometry(0.015, 0.015, 7.5, 6);
+  laserGeo.rotateX(Math.PI / 2);
+  laserGeo.translate(0, 0, 3.75);
+  const laserSight = new THREE.Mesh(
+    laserGeo,
+    new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.65 })
+  );
+  laserSight.position.set(0.38, 1.15, 0.95);
+
+  root.add(torso, sash, head, bandana, leftLeg, rightLeg, musket, laserSight);
+  root.position.copy(homePos);
+
+  return {
+    mesh: root,
+    homePos: homePos.clone(),
+    leftLeg,
+    rightLeg,
+    cooldown: 1.5 + Math.random(),
+    patrolAngle: Math.random() * Math.PI * 2
+  };
+}
+
+const pirates = [];
+(worldData.pirateSpawns || []).forEach(pos => {
+  const guard = buildPirateSentry(pos);
+  worldGroup.add(guard.mesh);
+  pirates.push(guard);
+});
+
 const shark = createShark();
 scene.add(shark.mesh);
 
 const fx = new EffectsManager(scene);
 const wakeParticles = [];
 
-// --- GAME STATE ---
 const state = {
   inBoat: false,
   hp: 100,
@@ -123,7 +177,6 @@ function boardOrDisembarkBoat() {
   const boat = worldData.boat;
 
   if (!state.inBoat) {
-    // Board speedboat if nearby OR quick-board from Harbor Pier
     const distToBoat = explorer.mesh.position.distanceTo(boat.position);
     if (distToBoat > 14.0 && Math.hypot(explorer.mesh.position.x, explorer.mesh.position.z - 28) > 12.0) {
       setObjective('🚤 Walk closer to the shoreline or pier to board your speedboat!');
@@ -135,14 +188,12 @@ function boardOrDisembarkBoat() {
     document.getElementById('mode-label').textContent = 'Piloting';
     document.getElementById('boat-label').textContent = 'Disembark';
     document.getElementById('location-label').textContent = 'OPEN LAGOON // SPEEDBOAT';
-    setObjective('🚤 Piloting Speedboat! Tap anywhere on the ocean to steer toward the East Sandbar!');
+    setObjective('🚤 Piloting Speedboat! Tap the ocean to visit Shipwreck Cove or East Sandbar!');
   } else {
-    // Disembark onto nearest beach/sandbar if close to shore
-    const angles = 16;
     let landingPoint = null;
     for (let r = 2.5; r <= 7.5; r += 1.25) {
-      for (let i = 0; i < angles; i++) {
-        const a = (i / angles) * Math.PI * 2;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
         const tx = boat.position.x + Math.cos(a) * r;
         const tz = boat.position.z + Math.sin(a) * r;
         if (isWalkableLand(tx, tz)) {
@@ -165,13 +216,12 @@ function boardOrDisembarkBoat() {
     document.getElementById('mode-label').textContent = 'On Foot';
     document.getElementById('boat-label').textContent = 'Board Boat';
     document.getElementById('location-label').textContent = 'EXPLORING // TUNA ISLAND';
-    setObjective('🧭 Disembarked on shore! Tap land to explore or tap targets to fire.');
+    setObjective('🧭 Disembarked on shore! Watch out for Pirate Sentries guarding the ruins.');
   }
 }
 
 document.getElementById('nav-boat').addEventListener('click', boardOrDisembarkBoat);
 
-// --- TIME OF DAY & GRAPHICS QUALITY CONTROLS ---
 const timePresets = new Array(
   {
     icon: '☀️',
@@ -228,62 +278,8 @@ document.getElementById('btn-quality').addEventListener('click', () => {
   }
 });
 
-// --- ARMORY & UPGRADE SHOP ---
 const armoryModal = document.getElementById('armory-modal');
 document.getElementById('nav-gear').addEventListener('click', () => {
   sfx.unlock();
   armoryModal.classList.remove('hidden');
 });
-document.getElementById('close-armory').addEventListener('click', () => {
-  armoryModal.classList.add('hidden');
-});
-
-document.getElementById('buy-rifle').addEventListener('click', () => {
-  if (state.hasPulseRifle) return;
-  if (state.cash >= 150) {
-    state.cash -= 150;
-    state.hasPulseRifle = true;
-    explorer.opticMat.color.setHex(0xf43f5e);
-    explorer.opticMat.emissive.setHex(0xe11d48);
-    document.getElementById('weapon-label').textContent = 'Pulse Rifle';
-    document.getElementById('buy-rifle').textContent = 'EQUIPPED';
-    updateHUD();
-    setObjective('Heavy Pulse Rifle equipped! Blast radius & velocity upgraded.');
-  } else {
-    setObjective('Need $150! Detonate barrels & collect relics to earn cash.');
-  }
-});
-
-document.getElementById('buy-turbo').addEventListener('click', () => {
-  if (state.hasTurboBoat) return;
-  if (state.cash >= 120) {
-    state.cash -= 120;
-    state.hasTurboBoat = true;
-    document.getElementById('buy-turbo').textContent = 'EQUIPPED';
-    updateHUD();
-    setObjective('🚤 Twin-Turbo Boat Engine installed! Top speed doubled.');
-  } else {
-    setObjective('Need $120 for Twin-Turbo Boat Engine.');
-  }
-});
-
-document.getElementById('buy-armor').addEventListener('click', () => {
-  if (state.hasKevlar) return;
-  if (state.cash >= 100) {
-    state.cash -= 100;
-    state.hasKevlar = true;
-    state.maxHp = 150;
-    state.hp = 150;
-    document.getElementById('buy-armor').textContent = 'EQUIPPED';
-    updateHUD();
-    setObjective('Kevlar Vest equipped! Max HP increased to 150.');
-  } else {
-    setObjective('Need $100 for Kevlar Vest.');
-  }
-});
-
-document.getElementById('buy-med').addEventListener('click', () => {
-  if (state.cash >= 50 && state.hp < state.maxHp) {
-    state.cash -= 50;
-    state.hp = state.maxHp;
-    updateHUD();
